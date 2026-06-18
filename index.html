@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quickcast — Screen Recorder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0d0e14;
+    --panel: #16181f;
+    --panel-2: #1d2029;
+    --border: #2a2e3a;
+    --text: #e7e9ef;
+    --muted: #9aa0b0;
+    --accent: #5b6cff;     /* blue-purple, Discord-ish */
+    --accent-2: #7c5bff;
+    --rec: #ff3b4e;        /* recording red */
+    --mic: #29d398;        /* active mic green */
+    --danger: #ff6b6b;
+    --radius: 14px;
+    --shadow: 0 10px 40px rgba(0,0,0,.45);
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(91,108,255,.10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: clamp(16px, 4vw, 40px) 16px;
+    gap: 22px;
+  }
+
+  .wrap {
+    width: 100%;
+    max-width: 880px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ---------- Header ---------- */
+  header.app {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .logo {
+    width: 42px; height: 42px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center;
+    box-shadow: 0 6px 18px rgba(91,108,255,.4);
+    flex: none;
+  }
+  .logo svg { width: 24px; height: 24px; }
+  .titles h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 22px;
+    margin: 0;
+    letter-spacing: .2px;
+  }
+  .titles p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+
+  .status-pill {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status-pill .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--muted);
+  }
+  body[data-state="idle"]   .status-pill .dot { background: #4f93ff; }
+  body[data-state="recording"] .status-pill .dot,
+  body[data-state="paused"]    .status-pill .dot { background: var(--rec); }
+  body[data-state="review"] .status-pill .dot { background: var(--mic); }
+
+  /* ---------- Stage ---------- */
+  .stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #06070b;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    display: grid;
+    place-items: center;
+  }
+  .stage video {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    background: #06070b;
+    display: none;
+  }
+  body[data-state="recording"] #preview,
+  body[data-state="paused"]    #preview { display: block; }
+  body[data-state="review"]    #result  { display: block; }
+
+  .placeholder {
+    text-align: center;
+    color: var(--muted);
+    padding: 24px;
+    display: none;
+  }
+  body[data-state="idle"] .placeholder { display: block; }
+  .placeholder svg { width: 56px; height: 56px; opacity: .5; margin-bottom: 12px; }
+  .placeholder strong { display:block; color: var(--text); font-weight:600; font-size:16px; margin-bottom:4px; }
+  .placeholder span { font-size: 13.5px; }
+
+  /* Recording overlay (signature element) */
+  .rec-overlay {
+    position: absolute;
+    top: 14px; left: 14px;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: rgba(10,11,16,.72);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.08);
+  }
+  body[data-state="recording"] .rec-overlay,
+  body[data-state="paused"]    .rec-overlay { display: flex; }
+
+  .rec-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--rec);
+    box-shadow: 0 0 0 0 rgba(255,59,78,.6);
+    animation: pulse 1.4s ease-out infinite;
+    flex: none;
+  }
+  body[data-state="paused"] .rec-dot { animation: none; opacity: .5; }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(255,59,78,.55); }
+    70%  { box-shadow: 0 0 0 10px rgba(255,59,78,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,78,0); }
+  }
+  .rec-time {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: .5px;
+  }
+  .rec-meta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    border-left: 1px solid var(--border);
+    padding-left: 12px;
+  }
+  .paused-tag {
+    display: none;
+    font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    color: var(--rec);
+    text-transform: uppercase;
+  }
+  body[data-state="paused"] .paused-tag { display: inline; }
+
+  /* ---------- Controls ---------- */
+  .controls {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+  }
+  body[data-state="idle"]      .panel-idle,
+  body[data-state="recording"] .panel-rec,
+  body[data-state="paused"]    .panel-rec,
+  body[data-state="review"]    .panel-review { display: flex; }
+
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
+  .row.between { justify-content: space-between; }
+
+  /* Buttons */
+  button, select {
+    font-family: var(--font-body);
+    font-size: 14px;
+    color: var(--text);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    cursor: pointer;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  button:active { transform: translateY(1px); }
+
+  .btn {
+    padding: 12px 18px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    justify-content: center;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(91,108,255,.35);
+  }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.big { flex: 1 1 auto; padding: 15px 20px; font-size: 15.5px; }
+  .btn.rec { background: var(--rec); border-color: transparent; color: #fff; }
+  .btn.rec:hover { filter: brightness(1.07); }
+  .btn.ghost:hover { background: #232734; }
+
+  select {
+    padding: 11px 12px;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa0b0' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    padding-right: 30px;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 200px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+  /* Toggle chips */
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 15px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    font-weight: 600;
+    font-size: 13.5px;
+    cursor: pointer;
+    user-select: none;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .toggle .ic { width: 18px; height: 18px; flex: none; position: relative; }
+  .toggle .ic svg { width: 100%; height: 100%; }
+  .toggle .slash {
+    position: absolute; inset: 0;
+    display: none;
+  }
+  .toggle .slash::after {
+    content: ""; position: absolute;
+    left: -1px; top: 50%; width: 22px; height: 2px;
+    background: currentColor; transform: rotate(-45deg);
+    transform-origin: center;
+  }
+  .toggle[aria-pressed="false"] { color: var(--muted); }
+  .toggle[aria-pressed="false"] .slash { display: block; }
+  .toggle[aria-pressed="true"].mic { color: var(--mic); border-color: rgba(41,211,152,.4); background: rgba(41,211,152,.08); }
+  .toggle[aria-pressed="true"].sys { color: var(--accent); border-color: rgba(91,108,255,.4); background: rgba(91,108,255,.08); }
+  .toggle:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Mic meter */
+  .meter-wrap {
+    flex: 1 1 160px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+    justify-content: center;
+  }
+  .meter-label { font-size: 11px; color: var(--muted); font-weight: 600; display:flex; gap:6px; align-items:center; }
+  .meter {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .meter .fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--mic), #b9e94f 75%, #ffcc4d);
+    border-radius: 999px;
+    transition: width .06s linear;
+  }
+
+  /* Review stats */
+  .stats {
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+  .stat {
+    flex: 1 1 120px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight:600; }
+  .stat .v { font-family: var(--font-mono); font-weight: 700; font-size: 17px; margin-top: 3px; }
+
+  /* Notice / toast */
+  .notice {
+    position: fixed;
+    left: 50%; bottom: 24px;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 13px 18px;
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    font-size: 14px;
+    max-width: 90vw;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s, transform .25s;
+    z-index: 50;
+    display: flex; gap: 10px; align-items: center;
+  }
+  .notice.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .notice.err { border-color: rgba(255,107,107,.5); }
+  .notice .bar { width: 4px; align-self: stretch; border-radius: 4px; background: var(--accent); }
+  .notice.err .bar { background: var(--danger); }
+
+  /* Unsupported screen */
+  .unsupported {
+    display: none;
+    background: var(--panel);
+    border: 1px solid rgba(255,107,107,.4);
+    border-radius: var(--radius);
+    padding: 22px;
+    line-height: 1.55;
+  }
+  .unsupported h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 18px; }
+  .unsupported p { margin: 0; color: var(--muted); font-size: 14px; }
+  body.unsupported-mode .controls,
+  body.unsupported-mode .stage { display: none !important; }
+  body.unsupported-mode .unsupported { display: block; }
+
+  .hint { font-size: 12px; color: var(--muted); }
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+
+  /* Focus visibility (quality floor) */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 560px) {
+    .btn.big { flex-basis: 100%; }
+    .row { gap: 10px; }
+    .titles h1 { font-size: 19px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body data-state="idle">
+<div class="wrap">
+
+  <!-- Header -->
+  <header class="app">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="4" width="20" height="14" rx="2"/>
+        <circle cx="12" cy="11" r="3" fill="#fff" stroke="none"/>
+        <path d="M8 21h8"/>
+      </svg>
+    </div>
+    <div class="titles">
+      <h1>Quickcast</h1>
+      <p>Share your screen, mix the audio, download the clip.</p>
+    </div>
+    <span class="status-pill" id="status"><span class="dot"></span><span id="statusText">Ready</span></span>
+  </header>
+
+  <!-- Unsupported -->
+  <div class="unsupported" role="alert">
+    <h2>This browser can't record the screen</h2>
+    <p>Quickcast needs screen-capture and recording support. Please open it in the latest <strong>Chrome</strong>, <strong>Edge</strong>, or <strong>Firefox</strong> on a desktop computer.</p>
+  </div>
+
+  <!-- Stage -->
+  <div class="stage">
+    <div class="placeholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="4" width="20" height="13" rx="2"/>
+        <path d="M8 21h8M12 17v4"/>
+      </svg>
+      <strong>Ready to record</strong>
+      <span>Pick your audio options below, then hit Start recording.</span>
+    </div>
+    <video id="preview" muted playsinline></video>
+    <video id="result" controls playsinline></video>
+
+    <div class="rec-overlay">
+      <span class="rec-dot"></span>
+      <span class="rec-time" id="recTime">00:00</span>
+      <span class="paused-tag">Paused</span>
+      <span class="rec-meta" id="recMeta">—</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+
+    <!-- IDLE -->
+    <div class="panel-idle" style="display:none; flex-direction:column; gap:16px; width:100%">
+      <div class="row">
+        <button class="btn primary big" id="startBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+          Start recording
+        </button>
+      </div>
+      <div class="row">
+        <button class="toggle mic" id="micToggle" aria-pressed="true">
+          <span class="ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+            <span class="slash"></span>
+          </span>
+          Microphone
+        </button>
+        <button class="toggle sys" id="sysToggle" aria-pressed="true">
+          <span class="ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/></svg>
+            <span class="slash"></span>
+          </span>
+          System audio
+        </button>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="qualitySel">Frame rate</label>
+          <select id="qualitySel">
+            <option value="15">15 fps · smaller file</option>
+            <option value="30" selected>30 fps · balanced</option>
+            <option value="60">60 fps · smooth motion</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="micSel">Microphone device</label>
+          <select id="micSel">
+            <option value="">Default microphone</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">Tip: in the share dialog, tick &ldquo;Share tab/system audio&rdquo; to capture sound. Video never leaves your device.</p>
+    </div>
+
+    <!-- RECORDING / PAUSED -->
+    <div class="panel-rec" style="display:none; flex-direction:column; gap:16px; width:100%">
+      <div class="row">
+        <button class="btn big rec" id="stopBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          Stop and save
+        </button>
+        <button class="btn ghost big" id="pauseBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor" id="pauseIcon"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg>
+          <span id="pauseLabel">Pause</span>
+        </button>
+      </div>
+      <div class="row">
+        <button class="toggle mic" id="micToggleRec" aria-pressed="true">
+          <span class="ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+            <span class="slash"></span>
+          </span>
+          Mic
+        </button>
+        <button class="toggle sys" id="sysToggleRec" aria-pressed="true">
+          <span class="ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/></svg>
+            <span class="slash"></span>
+          </span>
+          System
+        </button>
+        <div class="meter-wrap">
+          <span class="meter-label">Mic level</span>
+          <div class="meter"><div class="fill" id="meterFill"></div></div>
+        </div>
+      </div>
+      <p class="hint">Press <kbd>Space</kbd> to pause or resume.</p>
+    </div>
+
+    <!-- REVIEW -->
+    <div class="panel-review" style="display:none; flex-direction:column; gap:16px; width:100%">
+      <div class="stats">
+        <div class="stat"><div class="k">Duration</div><div class="v" id="statDur">00:00</div></div>
+        <div class="stat"><div class="k">Size</div><div class="v" id="statSize">—</div></div>
+        <div class="stat"><div class="k">Format</div><div class="v" id="statFmt">—</div></div>
+      </div>
+      <div class="row">
+        <button class="btn primary big" id="downloadBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
+          Download
+        </button>
+        <button class="btn ghost big" id="againBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+          Record again
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="notice" id="notice"><span class="bar"></span><span id="noticeText"></span></div>
+
+<script>
+"use strict";
+
+/* ===================== State ===================== */
+const S = {
+  screen: null, mic: null,
+  ctx: null, dest: null,
+  micGain: null, sysGain: null, analyser: null,
+  recorder: null, chunks: [], mimeType: "", blobUrl: null, blob: null,
+  micEnabled: true, sysEnabled: true,   // user intent (idle prefs)
+  micLive: true, sysLive: true,         // live mute state during recording
+  hasMic: false, hasSystemAudio: false,
+  startTs: 0, pausedAccum: 0, pauseStart: 0,
+  timerInt: null, meterRAF: null,
+  finalDuration: 0,
+};
+
+/* ===================== DOM ===================== */
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const els = {
+  status: $("status"), statusText: $("statusText"),
+  preview: $("preview"), result: $("result"),
+  recTime: $("recTime"), recMeta: $("recMeta"),
+  startBtn: $("startBtn"), stopBtn: $("stopBtn"),
+  pauseBtn: $("pauseBtn"), pauseLabel: $("pauseLabel"), pauseIcon: $("pauseIcon"),
+  micToggle: $("micToggle"), sysToggle: $("sysToggle"),
+  micToggleRec: $("micToggleRec"), sysToggleRec: $("sysToggleRec"),
+  qualitySel: $("qualitySel"), micSel: $("micSel"),
+  meterFill: $("meterFill"),
+  statDur: $("statDur"), statSize: $("statSize"), statFmt: $("statFmt"),
+  downloadBtn: $("downloadBtn"), againBtn: $("againBtn"),
+  notice: $("notice"), noticeText: $("noticeText"),
+};
+
+/* ===================== Helpers ===================== */
+function setState(state) {
+  body.dataset.state = state;
+  const labels = { idle: "Ready", recording: "Recording", paused: "Paused", review: "Done" };
+  els.statusText.textContent = labels[state] || state;
+}
+
+let noticeTimer = null;
+function notify(msg, isError) {
+  els.noticeText.textContent = msg;
+  els.notice.classList.toggle("err", !!isError);
+  els.notice.classList.add("show");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => els.notice.classList.remove("show"), 4200);
+}
+
+function fmtTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KB", "MB", "GB"];
+  let v = bytes / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return v.toFixed(v >= 10 ? 0 : 1) + " " + units[i];
+}
+
+function stamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/* ===================== Support check ===================== */
+function isSupported() {
+  return !!(navigator.mediaDevices &&
+            navigator.mediaDevices.getDisplayMedia &&
+            window.MediaRecorder);
+}
+
+/* ===================== Mic device list ===================== */
+async function refreshMicList() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === "audioinput");
+    const prev = els.micSel.value;
+    els.micSel.innerHTML = '<option value="">Default microphone</option>';
+    mics.forEach((d, i) => {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Microphone ${i + 1}`;
+      els.micSel.appendChild(opt);
+    });
+    if ([...els.micSel.options].some((o) => o.value === prev)) els.micSel.value = prev;
+  } catch (_) { /* ignore */ }
+}
+
+/* ===================== MIME selection ===================== */
+function pickMime() {
+  const candidates = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm;codecs=h264,opus",
+    "video/webm",
+    "video/mp4",
+  ];
+  for (const c of candidates) {
+    if (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return ""; // let the browser default
+}
+
+/* ===================== Start ===================== */
+async function start() {
+  if (!isSupported()) return;
+  els.startBtn.disabled = true;
+
+  const fps = parseInt(els.qualitySel.value, 10) || 30;
+
+  // 1) Screen capture
+  try {
+    S.screen = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: fps } },
+      audio: S.sysEnabled, // request system/tab audio if user wants it
+    });
+  } catch (err) {
+    els.startBtn.disabled = false;
+    if (err && err.name === "NotAllowedError") {
+      notify("Screen sharing was canceled. Pick a screen, window, or tab to begin.");
+    } else if (err && err.name === "NotSupportedError") {
+      notify("This browser blocked screen capture. Try Chrome, Edge, or Firefox.", true);
+    } else {
+      notify("Couldn't start screen capture. Please try again.", true);
+    }
+    setState("idle");
+    return;
+  }
+
+  S.hasSystemAudio = S.sysEnabled && S.screen.getAudioTracks().length > 0;
+
+  // 2) Microphone (optional — never blocks recording)
+  S.hasMic = false;
+  if (S.micEnabled) {
+    try {
+      const sel = els.micSel.value;
+      S.mic = await navigator.mediaDevices.getUserMedia({
+        audio: sel ? { deviceId: { exact: sel } } : true,
+      });
+      S.hasMic = S.mic.getAudioTracks().length > 0;
+      // labels become available now — refresh list for next time
+      refreshMicList();
+    } catch (err) {
+      S.mic = null;
+      S.hasMic = false;
+      notify("Recording without a microphone — mic permission wasn't granted.");
+    }
+  }
+
+  // Notice if system audio was requested but not delivered
+  if (S.sysEnabled && !S.hasSystemAudio) {
+    notify("No system audio captured — recording continues without it. Tick “Share audio” in the dialog next time.");
+  }
+
+  // 3) Build the recording stream (mix audio if any)
+  let recordStream;
+  S.ctx = null; S.dest = null; S.micGain = null; S.sysGain = null; S.analyser = null;
+
+  if (S.hasMic || S.hasSystemAudio) {
+    S.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (S.ctx.state === "suspended") { try { await S.ctx.resume(); } catch (_) {} }
+    S.dest = S.ctx.createMediaStreamDestination();
+
+    if (S.hasSystemAudio) {
+      S.sysGain = S.ctx.createGain();
+      S.sysGain.gain.value = 1;
+      S.ctx.createMediaStreamSource(S.screen).connect(S.sysGain).connect(S.dest);
+    }
+    if (S.hasMic) {
+      S.micGain = S.ctx.createGain();
+      S.micGain.gain.value = 1;
+      const src = S.ctx.createMediaStreamSource(S.mic);
+      src.connect(S.micGain).connect(S.dest);
+      S.analyser = S.ctx.createAnalyser();
+      S.analyser.fftSize = 512;
+      S.micGain.connect(S.analyser); // tap only; never to ctx.destination (avoid feedback)
+    }
+
+    recordStream = new MediaStream([
+      ...S.screen.getVideoTracks(),
+      ...S.dest.stream.getAudioTracks(),
+    ]);
+  } else {
+    // No audio at all — video only
+    recordStream = new MediaStream([...S.screen.getVideoTracks()]);
+  }
+
+  // Live state matches whether each source is actually present
+  S.micLive = S.hasMic;
+  S.sysLive = S.hasSystemAudio;
+  syncRecToggles();
+
+  // 4) Preview
+  els.preview.srcObject = S.screen;
+  els.preview.play().catch(() => {});
+
+  // Resolution / fps overlay meta
+  const vTrack = S.screen.getVideoTracks()[0];
+  const settings = vTrack.getSettings ? vTrack.getSettings() : {};
+  const w = settings.width || els.preview.videoWidth || 0;
+  const h = settings.height || els.preview.videoHeight || 0;
+  const realFps = Math.round(settings.frameRate || fps);
+  const updateMeta = () => {
+    const ww = settings.width || els.preview.videoWidth || w;
+    const hh = settings.height || els.preview.videoHeight || h;
+    els.recMeta.textContent = `${ww}×${hh} · ${realFps}fps`;
+  };
+  updateMeta();
+  els.preview.onloadedmetadata = updateMeta;
+
+  // 5) Stop automatically when user clicks browser "Stop sharing"
+  vTrack.addEventListener("ended", () => {
+    if (body.dataset.state === "recording" || body.dataset.state === "paused") {
+      notify("Screen sharing ended — saving your recording.");
+      stop();
+    }
+  });
+
+  // 6) MediaRecorder
+  S.mimeType = pickMime();
+  S.chunks = [];
+  const opts = { videoBitsPerSecond: 8000000 };
+  if (S.mimeType) opts.mimeType = S.mimeType;
+  try {
+    S.recorder = new MediaRecorder(recordStream, opts);
+  } catch (_) {
+    // Fallback without explicit options
+    S.recorder = new MediaRecorder(recordStream);
+    S.mimeType = S.recorder.mimeType || "";
+  }
+  if (!S.mimeType) S.mimeType = S.recorder.mimeType || "video/webm";
+
+  S.recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) S.chunks.push(e.data); };
+  S.recorder.onstop = finalize;
+  S.recorder.start(1000); // 1s timeslices guard against data loss
+
+  // 7) Timer
+  S.startTs = performance.now();
+  S.pausedAccum = 0;
+  S.pauseStart = 0;
+  startTimer();
+  startMeter();
+
+  setState("recording");
+}
+
+/* ===================== Timer ===================== */
+function currentElapsed() {
+  let extra = 0;
+  if (body.dataset.state === "paused" && S.pauseStart) extra = performance.now() - S.pauseStart;
+  return performance.now() - S.startTs - S.pausedAccum - extra;
+}
+function tick() { els.recTime.textContent = fmtTime(currentElapsed()); }
+function startTimer() {
+  tick();
+  clearInterval(S.timerInt);
+  S.timerInt = setInterval(tick, 250);
+}
+function stopTimer() { clearInterval(S.timerInt); S.timerInt = null; }
+
+/* ===================== Mic meter ===================== */
+function startMeter() {
+  if (!S.analyser) { els.meterFill.style.width = "0%"; return; }
+  const buf = new Uint8Array(S.analyser.fftSize);
+  const loop = () => {
+    S.analyser.getByteTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+    const rms = Math.sqrt(sum / buf.length);
+    // scale to a lively meter; zero out when muted
+    const level = S.micLive ? Math.min(100, rms * 240) : 0;
+    els.meterFill.style.width = level.toFixed(1) + "%";
+    S.meterRAF = requestAnimationFrame(loop);
+  };
+  loop();
+}
+function stopMeter() { if (S.meterRAF) cancelAnimationFrame(S.meterRAF); S.meterRAF = null; els.meterFill.style.width = "0%"; }
+
+/* ===================== Pause / Resume ===================== */
+function togglePause() {
+  if (!S.recorder) return;
+  if (body.dataset.state === "recording") {
+    S.recorder.pause();
+    S.pauseStart = performance.now();
+    stopTimer();
+    setState("paused");
+    els.pauseLabel.textContent = "Resume";
+    els.pauseIcon.innerHTML = '<path d="M7 5l12 7-12 7z"/>';
+  } else if (body.dataset.state === "paused") {
+    S.pausedAccum += performance.now() - S.pauseStart;
+    S.pauseStart = 0;
+    S.recorder.resume();
+    startTimer();
+    setState("recording");
+    els.pauseLabel.textContent = "Pause";
+    els.pauseIcon.innerHTML = '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>';
+  }
+}
+
+/* ===================== Stop ===================== */
+function stop() {
+  if (!S.recorder) return;
+  // Edge case: stopping while paused — fold in-progress pause into accumulator
+  if (body.dataset.state === "paused" && S.pauseStart) {
+    S.pausedAccum += performance.now() - S.pauseStart;
+    S.pauseStart = 0;
+  }
+  S.finalDuration = Math.max(0, performance.now() - S.startTs - S.pausedAccum);
+
+  stopTimer();
+  stopMeter();
+
+  if (S.recorder.state !== "inactive") {
+    try { S.recorder.stop(); } catch (_) { finalize(); }
+  } else {
+    finalize();
+  }
+}
+
+/* ===================== Finalize → review ===================== */
+function finalize() {
+  // Stop all tracks
+  [S.screen, S.mic].forEach((s) => { if (s) s.getTracks().forEach((t) => t.stop()); });
+  if (S.ctx) { try { S.ctx.close(); } catch (_) {} }
+
+  if (!S.chunks.length) {
+    notify("Nothing was recorded. Please try again.", true);
+    resetToIdle();
+    return;
+  }
+
+  const type = (S.mimeType || "video/webm").split(";")[0];
+  S.blob = new Blob(S.chunks, { type });
+  if (S.blobUrl) URL.revokeObjectURL(S.blobUrl);
+  S.blobUrl = URL.createObjectURL(S.blob);
+
+  els.result.src = S.blobUrl;
+  els.preview.srcObject = null;
+
+  // Stats
+  els.statDur.textContent = fmtTime(S.finalDuration);
+  els.statSize.textContent = fmtSize(S.blob.size);
+  els.statFmt.textContent = type.includes("mp4") ? "MP4" : "WebM";
+
+  setState("review");
+}
+
+/* ===================== Download ===================== */
+function download() {
+  if (!S.blobUrl) return;
+  const ext = (S.mimeType || "").includes("mp4") ? "mp4" : "webm";
+  const a = document.createElement("a");
+  a.href = S.blobUrl;
+  a.download = `screen-${stamp()}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* ===================== Record again / reset ===================== */
+function resetToIdle() {
+  if (S.blobUrl) { URL.revokeObjectURL(S.blobUrl); S.blobUrl = null; }
+  S.blob = null;
+  S.chunks = [];
+  els.result.removeAttribute("src");
+  els.result.load();
+  els.preview.srcObject = null;
+  S.recorder = null; S.screen = null; S.mic = null;
+  S.ctx = null; S.dest = null; S.micGain = null; S.sysGain = null; S.analyser = null;
+  S.hasMic = false; S.hasSystemAudio = false;
+  // reset audio prefs to defaults
+  S.micEnabled = true; S.sysEnabled = true;
+  S.micLive = true; S.sysLive = true;
+  S.startTs = 0; S.pausedAccum = 0; S.pauseStart = 0; S.finalDuration = 0;
+  els.recTime.textContent = "00:00";
+  els.meterFill.style.width = "0%";
+  els.pauseLabel.textContent = "Pause";
+  els.pauseIcon.innerHTML = '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>';
+  els.startBtn.disabled = false;
+  syncIdleToggles();
+  setState("idle");
+}
+
+/* ===================== Toggle wiring ===================== */
+function syncIdleToggles() {
+  els.micToggle.setAttribute("aria-pressed", String(S.micEnabled));
+  els.sysToggle.setAttribute("aria-pressed", String(S.sysEnabled));
+}
+function syncRecToggles() {
+  // Mic toggle reflects live state; disabled if no mic present
+  els.micToggleRec.setAttribute("aria-pressed", String(S.micLive));
+  els.micToggleRec.disabled = !S.hasMic;
+  // System toggle reflects live state; disabled if no system audio present (edge case)
+  els.sysToggleRec.setAttribute("aria-pressed", String(S.sysLive));
+  els.sysToggleRec.disabled = !S.hasSystemAudio;
+}
+
+/* ===================== Events ===================== */
+els.micToggle.addEventListener("click", () => {
+  S.micEnabled = !S.micEnabled; syncIdleToggles();
+});
+els.sysToggle.addEventListener("click", () => {
+  S.sysEnabled = !S.sysEnabled; syncIdleToggles();
+});
+
+els.micToggleRec.addEventListener("click", () => {
+  if (!S.hasMic || !S.micGain) return;
+  S.micLive = !S.micLive;
+  S.micGain.gain.value = S.micLive ? 1 : 0;
+  syncRecToggles();
+});
+els.sysToggleRec.addEventListener("click", () => {
+  if (!S.hasSystemAudio || !S.sysGain) return;
+  S.sysLive = !S.sysLive;
+  S.sysGain.gain.value = S.sysLive ? 1 : 0;
+  syncRecToggles();
+});
+
+els.startBtn.addEventListener("click", start);
+els.stopBtn.addEventListener("click", stop);
+els.pauseBtn.addEventListener("click", togglePause);
+els.downloadBtn.addEventListener("click", download);
+els.againBtn.addEventListener("click", resetToIdle);
+
+// Spacebar = pause/resume while recording (not when focus is on a control)
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space") return;
+  const st = body.dataset.state;
+  if (st !== "recording" && st !== "paused") return;
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (tag === "SELECT" || tag === "BUTTON" || tag === "INPUT" || tag === "TEXTAREA") return;
+  e.preventDefault();
+  togglePause();
+});
+
+/* ===================== Init ===================== */
+(function init() {
+  if (!isSupported()) {
+    body.classList.add("unsupported-mode");
+    els.startBtn.disabled = true;
+    els.statusText.textContent = "Unsupported";
+    return;
+  }
+  syncIdleToggles();
+  setState("idle");
+  // Populate mic list (labels may be empty until permission granted)
+  refreshMicList();
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener("devicechange", refreshMicList);
+  }
+})();
+</script>
+</body>
+</html>
