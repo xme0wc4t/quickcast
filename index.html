@@ -192,9 +192,15 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel-idle, .panel-rec, .panel-review {
     display: none;
     flex-direction: column;
     gap: 16px;
+    width: 100%;
   }
   body[data-state="idle"]      .panel-idle,
   body[data-state="recording"] .panel-rec,
@@ -442,7 +448,7 @@
   <div class="controls">
 
     <!-- IDLE -->
-    <div class="panel-idle" style="display:none; flex-direction:column; gap:16px; width:100%">
+    <div class="panel-idle">
       <div class="row">
         <button class="btn primary big" id="startBtn">
           <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
@@ -485,7 +491,7 @@
     </div>
 
     <!-- RECORDING / PAUSED -->
-    <div class="panel-rec" style="display:none; flex-direction:column; gap:16px; width:100%">
+    <div class="panel-rec">
       <div class="row">
         <button class="btn big rec" id="stopBtn">
           <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
@@ -520,7 +526,7 @@
     </div>
 
     <!-- REVIEW -->
-    <div class="panel-review" style="display:none; flex-direction:column; gap:16px; width:100%">
+    <div class="panel-review">
       <div class="stats">
         <div class="stat"><div class="k">Duration</div><div class="v" id="statDur">00:00</div></div>
         <div class="stat"><div class="k">Size</div><div class="v" id="statSize">—</div></div>
